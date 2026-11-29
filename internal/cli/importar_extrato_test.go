@@ -650,6 +650,31 @@ func TestExtratosExcluirAguardandoArquivo(t *testing.T) {
 	}
 }
 
+// Numa competência ABERTO, extrato/info responde 560 sem arquivo para baixar: excluir deve
+// dizer que não há extrato, sem devolver o erro bruto da API (#1049).
+func TestExtratosExcluirInfo560SemExtrato(t *testing.T) {
+	f := extratoFake(t)
+	f.getStatus[pathInfoExtrato] = 560
+	f.gets[pathInfoExtrato] = `{"identificador":"exception/movimentacao-financeira","detalhe":"Erro ao gerar a url assinada para download do extrato","dataHora":"2026-10-01T00:00:00Z"}`
+	_, stderr, code := execCLI(t, "", baseExcluir...)
+	if code != ExitUsage || len(f.writes) != 0 || !strings.Contains(stderr, "não há extrato importado em 09/2026 para excluir") ||
+		strings.Contains(stderr, "resposta inesperada HTTP 560") {
+		t.Errorf("código %d, escritas %d\n%s", code, len(f.writes), stderr)
+	}
+}
+
+// Outro 560 de extrato/info não é "sem extrato": continua sendo erro bruto, sem virar recusa.
+func TestExtratosExcluirInfo560OutroMotivo(t *testing.T) {
+	f := extratoFake(t)
+	f.getStatus[pathInfoExtrato] = 560
+	f.gets[pathInfoExtrato] = `{"detalhe":"falha de integração"}`
+	_, stderr, code := execCLI(t, "", baseExcluir...)
+	if code != ExitError || len(f.writes) != 0 || !strings.Contains(stderr, "resposta inesperada HTTP 560") ||
+		strings.Contains(stderr, "não há extrato importado") {
+		t.Errorf("código %d, escritas %d\n%s", code, len(f.writes), stderr)
+	}
+}
+
 // Com lançamentos (ou sem a contagem), o mesmo par é um extrato recém-importado em
 // processamento: a CLI não afirma que não há extrato e manda esperar (#1037).
 func TestExtratosExcluirAguardandoArquivoComLancamentos(t *testing.T) {

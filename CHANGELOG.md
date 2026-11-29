@@ -7,6 +7,12 @@ usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `ctbz extratos excluir`: competência ABERTO sem extrato importado, em que `extrato/info`
+  responde HTTP 560 "Erro ao gerar a url assinada para download do extrato", agora termina
+  com "não há extrato importado" (código 2) em vez de mostrar o erro bruto da API (#1049).
+
 ## [1.9.7] - 2026-11-27
 
 Limpeza das issues de bug de criticidade crítica e alta: 36 correções que fazem a CLI recusar ou avisar, antes de escrever, em casos em que enviava algo errado, repetia uma cobrança ou escondia que a ação podia ter sido aplicada.

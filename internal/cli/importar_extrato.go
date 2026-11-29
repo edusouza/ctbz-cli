@@ -877,6 +877,14 @@ func tamanhoArquivo(n int) string {
 	return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
 }
 
+// semExtratoInfo560 reconhece o 560 de extrato/info quando a competência não tem arquivo
+// importado para baixar (#1049). Outras respostas 560 não são "sem extrato".
+func semExtratoInfo560(err error) bool {
+	var he *ctbz.HTTPError
+	return errors.As(err, &he) && he.Status == 560 &&
+		strings.Contains(string(he.Body), "Erro ao gerar a url assinada para download do extrato")
+}
+
 func newExtratosExcluirCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "excluir",
@@ -921,6 +929,9 @@ Pede "confirmo" no terminal (--yes em scripts) e aceita --dry-run.`,
 			g := sessionGetter{s}
 			info, err := api.BuscarExtratoInfo(ctx, g, alvo.conta, alvo.ano(), alvo.mesNum())
 			if err != nil {
+				if semExtratoInfo560(err) {
+					return usageError{fmt.Errorf("não há extrato importado em %s para excluir: a competência está ABERTA e a Contabilizei não tem arquivo para baixar", alvo.mes.Format("01/2006"))}
+				}
 				return err
 			}
 			if !info.PermiteExclusaoExtrato {
