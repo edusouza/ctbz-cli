@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -61,29 +62,63 @@ func (s *Store) AppendAcao(a Acao) error {
 	return errors.Join(err, f.Close())
 }
 
+// maxAcaoLine é o orçamento por linha em acoes.jsonl. Linhas maiores são contadas
+// como inválidas em vez de abortar toda a leitura (o bufio.Scanner com ErrTooLong
+// fazia isso, e uma linha corrompida escondia todas as ações).
+const maxAcaoLine = 1 << 20
+
 // LoadAcoes lê o registro em ordem cronológica. Sem arquivo, devolve lista vazia; linhas
-// ilegíveis são puladas e contadas em invalidas.
+// ilegíveis — JSON inválido, linha longa demais, ou objeto sem Metodo/Caminho — são
+// puladas e contadas em invalidas.
 func (s *Store) LoadAcoes() (acoes []Acao, invalidas int, err error) {
-	data, err := os.ReadFile(s.acoesPath())
+	f, err := os.Open(s.acoesPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, 0, nil
 	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("lendo o registro de ações: %w", err)
 	}
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
-	for sc.Scan() {
-		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
-			continue
-		}
-		var a Acao
-		if json.Unmarshal(line, &a) != nil {
+	defer func() { _ = f.Close() }()
+
+	// Buffer do tamanho do limite: ErrBufferFull só ocorre para linhas que
+	// realmente passam de maxAcaoLine, não para linhas válidas de alguns KiB.
+	br := bufio.NewReaderSize(f, maxAcaoLine)
+	for {
+		line, readErr := br.ReadSlice('\n')
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) > maxAcaoLine {
 			invalidas++
-			continue
+		} else if len(trimmed) > 0 {
+			var a Acao
+			if json.Unmarshal(trimmed, &a) != nil || a.Metodo == "" || a.Caminho == "" {
+				invalidas++
+			} else {
+				acoes = append(acoes, a)
+			}
 		}
-		acoes = append(acoes, a)
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			if errors.Is(readErr, bufio.ErrBufferFull) {
+				// Consome só o resto desta linha longa; o \n encerra o drain
+				// e o loop externo processa as linhas seguintes.
+				for {
+					_, drainErr := br.ReadSlice('\n')
+					if drainErr == nil {
+						break
+					}
+					if errors.Is(drainErr, io.EOF) {
+						return acoes, invalidas, nil
+					}
+					if !errors.Is(drainErr, bufio.ErrBufferFull) {
+						return acoes, invalidas, fmt.Errorf("lendo o registro de ações: %w", drainErr)
+					}
+				}
+				continue
+			}
+			return acoes, invalidas, fmt.Errorf("lendo o registro de ações: %w", readErr)
+		}
 	}
-	return acoes, invalidas, sc.Err()
+	return acoes, invalidas, nil
 }
