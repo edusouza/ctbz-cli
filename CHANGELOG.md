@@ -7,6 +7,10 @@ usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Unreleased]
 
+### Security
+
+- O checkout do monitoramento deixa de gravar o token do GitHub na configuração local do Git (#165).
+
 ## [1.9.7] - 2026-11-27
 
 Limpeza das issues de bug de criticidade crítica e alta: 36 correções que fazem a CLI recusar ou avisar, antes de escrever, em casos em que enviava algo errado, repetia uma cobrança ou escondia que a ação podia ter sido aplicada.
